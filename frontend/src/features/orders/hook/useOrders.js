@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createOrderService, listOrdersService, updateOrderStatusService } from "../service/orderService";
 import { listProductsService } from "../../products/service/productService";
+import rootStore from "../../../stores/rootStore";
 
 export function useOrders(active) {
   const [orders, setOrders] = useState([]);
@@ -20,13 +21,15 @@ export function useOrders(active) {
     setTotal(result.total);
   };
 
+  const refreshKey = rootStore.refreshKey;
+
   useEffect(() => {
     if (!active) return;
     Promise.all([
       refresh(1, { status: "", date: "" }),
       listProductsService({ page: 1, limit: 100 }).then((r) => setProducts(r.data)),
     ]).catch(() => {});
-  }, [active]);
+  }, [active, refreshKey]);
 
   const applyFilters = async (f) => {
     setFilters(f);
@@ -43,6 +46,7 @@ export function useOrders(active) {
     setError("");
     try {
       await createOrderService(payload);
+      rootStore.bumpRefresh();
       await refresh(page, filters);
     } catch (err) {
       setError(err.response?.data?.message || "Order creation failed");
@@ -53,6 +57,7 @@ export function useOrders(active) {
     setError("");
     try {
       await updateOrderStatusService(id, status);
+      rootStore.bumpRefresh();
       await refresh(page, filters);
     } catch (err) {
       setError(err.response?.data?.message || "Status update failed");

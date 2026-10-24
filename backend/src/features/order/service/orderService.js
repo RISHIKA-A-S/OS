@@ -141,6 +141,45 @@ async function updateOrderStatus(id, status, userRole = "admin") {
     }
   }
 
+  if (status === "Cancelled") {
+    const client = await db.getClient();
+    try {
+      await client.query("BEGIN");
+
+      const items = await client.query(
+        "SELECT product_id, quantity FROM order_items WHERE order_id = $1",
+        [id]
+      );
+
+      for (const item of items.rows) {
+        const updated = await client.query(
+          `UPDATE products
+           SET stock_quantity = stock_quantity + $1,
+               status = CASE WHEN stock_quantity + $1 <= 0 THEN 'Out of Stock'::product_status ELSE 'Active'::product_status END,
+               updated_at = NOW()
+           WHERE id = $2
+           RETURNING id, stock_quantity, min_stock_threshold`,
+          [item.quantity, item.product_id]
+        );
+        const product = updated.rows[0];
+        await productService.updateRestockQueue(product.id, product.stock_quantity, product.min_stock_threshold, client);
+      }
+
+      const { rows } = await client.query(
+        "UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *",
+        [status, id]
+      );
+
+      await client.query("COMMIT");
+      return rows[0];
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   const { rows } = await db.query(
     "UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *",
     [status, id]

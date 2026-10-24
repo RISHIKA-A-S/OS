@@ -7,6 +7,7 @@ import {
   listProductsService,
   restockProductService,
 } from "../service/productService";
+import rootStore from "../../../stores/rootStore";
 
 export function useProducts(active) {
   const [products, setProducts] = useState([]);
@@ -28,10 +29,12 @@ export function useProducts(active) {
     setTotal(result.total);
   };
 
+  const refreshKey = rootStore.refreshKey;
+
   useEffect(() => {
     if (!active) return;
     Promise.all([refresh(1, ""), refreshCategories()]).catch(() => {});
-  }, [active]);
+  }, [active, refreshKey]);
 
   const applySearch = async (s) => {
     setSearch(s);
@@ -48,6 +51,7 @@ export function useProducts(active) {
     setError("");
     try {
       await createProductService(payload);
+      rootStore.bumpRefresh();
       await refresh(page, search);
     } catch (err) {
       setError(err.response?.data?.message || "Create product failed");
@@ -58,6 +62,7 @@ export function useProducts(active) {
     setError("");
     try {
       await restockProductService(id, quantity);
+      rootStore.bumpRefresh();
       await refresh(page, search);
     } catch (err) {
       setError(err.response?.data?.message || "Restock failed");
@@ -68,6 +73,7 @@ export function useProducts(active) {
     setError("");
     try {
       await deleteProductService(id);
+      rootStore.bumpRefresh();
       await refresh(page, search);
     } catch (err) {
       setError(err.response?.data?.message || "Delete failed");
@@ -78,6 +84,7 @@ export function useProducts(active) {
     setError("");
     try {
       await createCategoryService(name);
+      rootStore.bumpRefresh();
       await refreshCategories();
     } catch (err) {
       setError(err.response?.data?.message || "Create category failed");

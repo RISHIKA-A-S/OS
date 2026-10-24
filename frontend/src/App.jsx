@@ -1,7 +1,8 @@
 import { observer } from "mobx-react-lite";
+import { useEffect, useState } from "react";
 import {
   LayoutDashboard, Package, ShoppingCart, RefreshCw,
-  Clock, Shield, LogOut, Store,
+  Clock, Shield, LogOut, Store, Bell,
 } from "lucide-react";
 import rootStore from "./stores/rootStore";
 import AuthPanel from "./features/auth/ui/AuthPanel";
@@ -11,6 +12,8 @@ import OrdersPanel from "./features/orders/ui/OrdersPanel";
 import RestockPanel from "./features/restock/ui/RestockPanel";
 import ActivityPanel from "./features/activity/ui/ActivityPanel";
 import AdminPanel from "./features/admin/ui/AdminPanel";
+import { useActivity } from "./features/activity/hook/useActivity";
+import { buildNotifications } from "./utils/notificationUtils";
 import "./index.css";
 
 const BASE_NAV = [
@@ -24,7 +27,15 @@ const BASE_NAV = [
 const ADMIN_NAV = { key: "admin", icon: <Shield size={16} />, label: "User Management" };
 
 function App() {
-  if (!rootStore.token) return <AuthPanel />;
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [authVersion, setAuthVersion] = useState(rootStore.authVersion);
+  const isAuthenticated = Boolean(rootStore.token);
+
+  useEffect(() => {
+    const handleAuthChange = () => setAuthVersion(rootStore.authVersion);
+    window.addEventListener("auth-state-change", handleAuthChange);
+    return () => window.removeEventListener("auth-state-change", handleAuthChange);
+  }, []);
 
   const user    = rootStore.user;
   const email   = user?.email || "";
@@ -32,6 +43,19 @@ function App() {
   const initials = name.slice(0, 2).toUpperCase();
   const role    = user?.role || "manager";
   const isAdmin = rootStore.isAdmin;
+  const activityItems = useActivity(isAuthenticated);
+  const notifications = buildNotifications(activityItems);
+  const unreadNotifications = notifications.filter((item) => !rootStore.isNotificationRead(item.id));
+
+  if (!isAuthenticated) return <AuthPanel key={authVersion} />;
+
+  const handleNotificationToggle = () => {
+    const nextOpen = !showNotifications;
+    setShowNotifications(nextOpen);
+    if (nextOpen && notifications.length) {
+      rootStore.markNotificationsAsRead(notifications.map((item) => item.id));
+    }
+  };
 
   const nav = isAdmin ? [...BASE_NAV, ADMIN_NAV] : BASE_NAV;
 
@@ -69,6 +93,51 @@ function App() {
       </aside>
 
       <main className="main-content">
+        <div className="topbar">
+          <div>
+            <div className="topbar-kicker">Operations overview</div>
+            <h1 className="topbar-title">Smart Inventory</h1>
+          </div>
+
+          <div className="notification-wrap">
+            <button
+              type="button"
+              className="notification-button"
+              onClick={handleNotificationToggle}
+              aria-label="Toggle notifications"
+            >
+              <Bell size={18} />
+              {unreadNotifications.length > 0 && <span className="notification-count">{unreadNotifications.length}</span>}
+            </button>
+
+            {showNotifications && (
+              <div className="notification-panel">
+                <div className="notification-header">
+                  <strong>Notifications</strong>
+                  <span>{notifications.length} recent</span>
+                </div>
+
+                {notifications.length === 0 ? (
+                  <div className="notification-empty">No new alerts</div>
+                ) : (
+                  notifications.map((item) => (
+                    <div key={item.id} className={`notification-item ${item.kind}`}>
+                      <div className="notification-item__dot" />
+                      <div className="notification-copy">
+                        <div className="notification-title">{item.title}</div>
+                        <div className="notification-message">{item.message}</div>
+                        <div className="notification-time">
+                          {new Date(item.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
         <DashboardPanel active={rootStore.activeTab === "dashboard"} />
         <ProductsPanel  active={rootStore.activeTab === "products"} />
         <OrdersPanel    active={rootStore.activeTab === "orders"} />

@@ -1,4 +1,5 @@
 CREATE TYPE user_role AS ENUM ('admin', 'manager');
+CREATE TYPE user_status AS ENUM ('pending', 'active', 'rejected');
 CREATE TYPE product_status AS ENUM ('Active', 'Out of Stock');
 CREATE TYPE order_status AS ENUM ('Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled');
 CREATE TYPE restock_priority AS ENUM ('High', 'Medium', 'Low');
@@ -8,6 +9,10 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(255) UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
   role user_role NOT NULL DEFAULT 'manager',
+  status user_status NOT NULL DEFAULT 'active',
+  name VARCHAR(180),
+  phone VARCHAR(30),
+  address TEXT,
   created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -63,6 +68,7 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
 CREATE INDEX IF NOT EXISTS idx_products_stock ON products(stock_quantity);

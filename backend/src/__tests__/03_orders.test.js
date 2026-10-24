@@ -11,6 +11,7 @@ const request = require("supertest");
 const jwt = require("jsonwebtoken");
 const app = require("../app");
 const db = require("../db/postgres");
+const { updateOrderStatus } = require("../features/order/service/orderService");
 
 const token = jwt.sign({ id: 1, email: "admin@test.com", role: "admin" }, "super-secret-key");
 const auth = { Authorization: `Bearer ${token}` };
@@ -100,9 +101,9 @@ describe("Feature 3: Order Management", () => {
 
   describe("PATCH /api/orders/:id/status", () => {
     it("updates order status to Confirmed", async () => {
-      db.query.mockResolvedValueOnce({
-        rows: [{ id: 1, status: "Confirmed" }],
-      });
+      db.query
+        .mockResolvedValueOnce({ rows: [{ id: 1, status: "Pending" }] })
+        .mockResolvedValueOnce({ rows: [{ id: 1, status: "Confirmed" }] });
 
       const res = await request(app)
         .patch("/api/orders/1/status")
@@ -131,6 +132,24 @@ describe("Feature 3: Order Management", () => {
         .send({ status: "Cancelled" });
 
       expect(res.status).toBe(404);
+    });
+
+    it("restores stock when cancelling an order", async () => {
+      db.query.mockResolvedValueOnce({ rows: [{ id: 1, status: "Pending" }] });
+      const client = { query: jest.fn(), release: jest.fn() };
+      db.getClient.mockResolvedValue(client);
+      client.query
+        .mockResolvedValueOnce(undefined) // BEGIN
+        .mockResolvedValueOnce({ rows: [{ product_id: 2, quantity: 3 }] }) // order items
+        .mockResolvedValueOnce({ rows: [{ id: 2, stock_quantity: 12, min_stock_threshold: 5 }] }) // restored stock
+        .mockResolvedValueOnce(undefined) // updateRestockQueue call (DELETE queue)
+        .mockResolvedValueOnce({ rows: [{ id: 1, status: "Cancelled" }] }) // update order status
+        .mockResolvedValueOnce(undefined); // COMMIT
+
+      const result = await updateOrderStatus(1, "Cancelled", "admin");
+
+      expect(result.status).toBe("Cancelled");
+      expect(client.query.mock.calls.some(([sql]) => typeof sql === "string" && sql.includes("stock_quantity = stock_quantity +"))).toBe(true);
     });
   });
 });

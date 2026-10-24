@@ -11,6 +11,8 @@ const request = require("supertest");
 const jwt = require("jsonwebtoken");
 const app = require("../app");
 const db = require("../db/postgres");
+const mailer = require("../utils/mailer");
+const { sendLowStockNotification } = require("../queue/consumer");
 
 const token = jwt.sign({ id: 1, email: "admin@test.com", role: "admin" }, "super-secret-key");
 const auth = { Authorization: `Bearer ${token}` };
@@ -114,5 +116,22 @@ describe("Feature 5: Restock Queue", () => {
 
       expect(res.status).toBe(400);
     });
+  });
+
+  it("sends a low-stock notification email when a low-stock event is processed", async () => {
+    const sendMailSpy = jest.spyOn(mailer, "sendMail").mockResolvedValue(undefined);
+
+    db.query
+      .mockResolvedValueOnce({ rows: [{ id: 7, name: "USB Cable", stock_quantity: 2, min_stock_threshold: 5 }] })
+      .mockResolvedValueOnce({ rows: [{ email: "admin@test.com" }, { email: "manager@test.com" }] });
+
+    await sendLowStockNotification({ productId: 7, priority: "High", stockQuantity: 2 });
+
+    expect(sendMailSpy).toHaveBeenCalledWith(expect.objectContaining({
+      to: "admin@test.com",
+      subject: expect.stringMatching(/low stock/i),
+    }));
+
+    sendMailSpy.mockRestore();
   });
 });

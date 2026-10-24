@@ -1,0 +1,29 @@
+password: Demo123456
+
+
+cd /Users/rishikaas/Desktop/final/OS
+
+npm install
+
+docker-compose up -d postgres redis rabbitmq
+
+npm run dev:backend
+
+
+cd /Users/rishikaas/Desktop/final/OS
+npm run dev:frontend
+
+
+If backend login fails
+Run this once to ensure demo users exist in the database:
+
+
+docker exec inventory-postgres psql -U postgres -d inventory_db -c "
+INSERT INTO users (email, password_hash, role, status, name, phone, address)
+VALUES
+('demo@inventory.com', '$2b$10$VFlvND74wj1gEobmW/lLu.Z1LtLFudm5RFKqjPAb5mhCBt14iTvNq', 'admin', 'active', 'Demo Admin', '+1234567890', 'System Admin'),
+('manager@demo.com', '$2b$10$VFlvND74wj1gEobmW/lLu.Z1LtLFudm5RFKqjPAb5mhCBt14iTvNq', 'manager', 'active', 'Demo Manager', '+1234567890', 'Operations Office')
+ON CONFLICT (email) DO NOTHING;
+"
+
+curl -sS -H 'Content-Type: application/json' -X POST http://localhost:4000/api/auth/login -d '{"email":"demo@inventory.com","password":"password123"}'

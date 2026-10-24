@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import * as adminService from "../service/adminService";
+import rootStore from "../../../stores/rootStore";
 
 export function useAdmin(active) {
   const [users, setUsers]       = useState([]);
@@ -9,6 +10,8 @@ export function useAdmin(active) {
   const [statusFilter, setStatusFilter] = useState("pending");
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState("");
+
+  const refreshKey = rootStore.refreshKey;
 
   const fetchUsers = useCallback(async () => {
     if (!active) return;
@@ -25,11 +28,12 @@ export function useAdmin(active) {
     }
   }, [active, statusFilter, page]);
 
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  useEffect(() => { fetchUsers(); }, [fetchUsers, refreshKey]);
 
   const approve = async (id) => {
     try {
       await adminService.approveUser(id);
+      rootStore.bumpRefresh();
       fetchUsers();
     } catch (err) {
       setError(err.response?.data?.message || "Failed to approve user");
@@ -39,6 +43,7 @@ export function useAdmin(active) {
   const reject = async (id) => {
     try {
       await adminService.rejectUser(id);
+      rootStore.bumpRefresh();
       fetchUsers();
     } catch (err) {
       setError(err.response?.data?.message || "Failed to reject user");
@@ -49,6 +54,7 @@ export function useAdmin(active) {
     if (!window.confirm("Delete this user?")) return;
     try {
       await adminService.deleteUser(id);
+      rootStore.bumpRefresh();
       fetchUsers();
     } catch (err) {
       setError(err.response?.data?.message || "Failed to delete user");
@@ -58,6 +64,7 @@ export function useAdmin(active) {
   const updateRole = async (id, role) => {
     try {
       await adminService.changeRole(id, role);
+      rootStore.bumpRefresh();
       fetchUsers();
     } catch (err) {
       setError(err.response?.data?.message || "Failed to change role");
